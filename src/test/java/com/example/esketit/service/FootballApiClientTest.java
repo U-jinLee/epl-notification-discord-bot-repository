@@ -42,6 +42,27 @@ class FootballApiClientTest {
 	}
 
 	@Test
+	@DisplayName("순위 조회 시 팀별 승점과 전적을 읽어 온다")
+	void getStandings() {
+		this.server.expect(requestTo(BASE_URL + "/competitions/PL/standings"))
+			.andRespond(withSuccess("""
+				{"standings": [{"stage": "REGULAR_SEASON", "type": "TOTAL", "table": [
+				  {"position": 1, "team": {"shortName": "Arsenal", "tla": "ARS"},
+				   "playedGames": 14, "won": 10, "draw": 3, "lost": 1, "points": 33}
+				]}]}
+				""", MediaType.APPLICATION_JSON));
+
+		var table = this.client.getStandings(League.EPL).standings().getFirst().table();
+
+		assertThat(table).singleElement().satisfies(row -> {
+			assertThat(row.team().shortName()).isEqualTo("Arsenal");
+			assertThat(row.points()).isEqualTo(33);
+			assertThat(row.won()).isEqualTo(10);
+		});
+		this.server.verify();
+	}
+
+	@Test
 	@DisplayName("HTTP 오류는 리그와 상태 코드를 담은 FootballApiException으로 번역한다")
 	void httpErrorIsTranslated() {
 		this.server.expect(requestTo(BASE_URL + "/competitions/CL/standings"))
