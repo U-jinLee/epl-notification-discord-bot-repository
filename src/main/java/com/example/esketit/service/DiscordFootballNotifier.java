@@ -1,18 +1,23 @@
 package com.example.esketit.service;
 
-import static com.example.esketit.common.constants.FootballConstants.*;
-import static com.example.esketit.common.constants.LeagueConstants.*;
-
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
-import com.example.esketit.dto.MatchResponseDto;
+import com.example.esketit.common.constants.League;
+import com.example.esketit.common.constants.StandingZone;
+import com.example.esketit.dto.MatchResponseDto.Match;
 import com.example.esketit.dto.StandingResponseDto;
+import com.example.esketit.dto.StandingResponseDto.StandingGroup;
+import com.example.esketit.dto.StandingResponseDto.StandingGroup.Table;
+import com.example.esketit.dto.Team;
+import com.example.esketit.service.DiscordSender.EmbedField;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,204 +32,99 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class DiscordFootballNotifier {
 
+	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	private static final DateTimeFormatter MATCH_TIME_FORMAT = DateTimeFormatter.ofPattern("MM월 dd일 HH:mm");
+	private static final int MATCH_COLOR = 0x1E90FF;
+	private static final int STANDING_COLOR = 0x3C1053; // 프리미어리그 보라색
+	private static final String TOTAL_STANDING_TYPE = "TOTAL";
+
 	private final FootballService footballService;
 	private final DiscordSender discordSender;
 
-	private static final int STANDING_COLOR = 0x3C1053; // 프리미어리그 보라색
-
-	public void notifyTodayChamps() {
-		List<MatchResponseDto.Match> matches = this.footballService.getMatches(CHAMPIONS_LEAGUE)
-			.matches();
-		StandingResponseDto standings = this.footballService.getStandings(CHAMPIONS_LEAGUE);
-
-		if (!matches.isEmpty()) {
-			sendCLStandingsWithFields(standings);
-			sendCLMatchesWithFields(matches);
+	/**
+	 * 오늘 리그 경기가 있으면 현재 순위와 경기 일정을 디스코드로 전송한다. 경기가 없으면 아무것도 보내지 않는다.
+	 *
+	 * @throws com.example.esketit.common.exception.FootballApiException 경기/순위 조회에 실패했을 때
+	 */
+	public void notifyToday(League league) {
+		List<Match> matches = this.footballService.getMatches(league).matches();
+		if (matches.isEmpty()) {
+			log.info("[{}] 오늘 예정된 경기가 없어 알림을 보내지 않습니다.", league.getName());
+			return;
 		}
+
+		sendStandings(league);
+		sendMatches(league, matches);
 	}
 
-	public void notifyTodayEpl() {
-
-		List<MatchResponseDto.Match> matches = this.footballService.getTodayEplMatches().matches();
-		StandingResponseDto standings = this.footballService.getEplStandings();
-
-		if (!matches.isEmpty()) {
-			sendStandingsWithFields(standings);
-			sendMatchesWithFields(matches);
-		}
-
-	}
-
-	private void sendCLMatchesWithFields(List<MatchResponseDto.Match> matches) {
-		List<DiscordSender.EmbedField> fields = new ArrayList<>();
-
-		for (MatchResponseDto.Match m : matches) {
-			ZonedDateTime krTime = m.utcDate().withZoneSameInstant(ZoneId.of("Asia/Seoul"));
-			String formatKRTime = DateTimeFormatter.ofPattern("MM월 dd일 HH:mm").format(krTime);
-
-			String matchInfo = String.format(
-				"**%s** vs **%s**\n %s",
-				m.homeTeam().shortName(),
-				m.awayTeam().shortName(),
-				formatKRTime
-			);
-
-			fields.add(
-				new DiscordSender.EmbedField(
-					"경기 " + (fields.size() + 1),
-					matchInfo,
-					true
-				));
-		}
-
-		discordSender.sendEmbedWithFields(CL_MATCH_TITLE.getValue(),
-										  0x1E90FF,
-										  "https://crests.football-data.org/CL.png",
-										  fields);
-	}
-
-	private void sendMatchesWithFields(List<MatchResponseDto.Match> matches) {
-		List<DiscordSender.EmbedField> fields = new ArrayList<>();
-
-		for (MatchResponseDto.Match m : matches) {
-			ZonedDateTime krTime = m.utcDate().withZoneSameInstant(ZoneId.of("Asia/Seoul"));
-			String formatKRTime = DateTimeFormatter.ofPattern("MM월 dd일 HH:mm").format(krTime);
-
-			String matchInfo = String.format(
-				"**%s** vs **%s**\n %s",
-				m.homeTeam().tla(),
-				m.awayTeam().tla(),
-				formatKRTime
-			);
-
-			fields.add(
-				new DiscordSender.EmbedField(
-					"경기 " + (fields.size() + 1),
-					matchInfo,
-					true
-				));
-		}
-
-		discordSender.sendEmbedWithFields(EPL_MATCH_TITLE.getValue(), 0x1E90FF, null, fields);
-	}
-
-	private void sendCLStandingsWithFields(StandingResponseDto standings) {
-		List<StandingResponseDto.StandingGroup.Table> table = standings.standings().getFirst().table();
-		List<DiscordSender.EmbedField> fields = new ArrayList<>();
-
-		StringBuilder championsLeague = new StringBuilder();
-		for (int i = 0; i < 8 && i < table.size(); i++) {
-			championsLeague.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"16강 진출 팀",
-			championsLeague.toString(),
-			false
-		));
-
-		StringBuilder conference = new StringBuilder();
-		for (int i = 8; i < 24 && i < table.size(); i++) {
-			conference.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"Playoff 진출 팀",
-			conference.toString(),
-			false
-		));
-
-		// 강등권 (18~20위)
-		StringBuilder relegation = new StringBuilder();
-		for (int i = 24; i < table.size(); i++) {
-			relegation.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"조별리그 탈락 팀",
-			relegation.toString(),
-			false
-		));
-
-		// 단일 Embed로 전송
-		discordSender.sendEmbedWithFields(CL_STANDING_TITLE.getValue(),
-										  STANDING_COLOR,
-										  "https://crests.football-data.org/CL.png",
-										  fields);
-	}
-
-	private void sendStandingsWithFields(StandingResponseDto standings) {
-		List<StandingResponseDto.StandingGroup.Table> table = standings.standings().getFirst().table();
-		List<DiscordSender.EmbedField> fields = new ArrayList<>();
-
-		// 챔스권 (1~4위)
-		StringBuilder championsLeague = new StringBuilder();
-		for (int i = 0; i < 4 && i < table.size(); i++) {
-			championsLeague.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"Champions League",
-			championsLeague.toString(),
-			false
-		));
-
-		// 유로파 (5위)
-		if (table.size() > 4) {
-			fields.add(new DiscordSender.EmbedField(
-				"Europa League",
-				formatStanding(table.get(4)),
-				false
+	private void sendMatches(League league, List<Match> matches) {
+		List<EmbedField> fields = new ArrayList<>(matches.size());
+		for (Match match : matches) {
+			fields.add(new EmbedField(
+				"경기 " + (fields.size() + 1),
+				formatMatch(match, league.getTeamLabel()),
+				true
 			));
 		}
 
-		// 컨퍼런스 (6~7위)
-		StringBuilder conference = new StringBuilder();
-		for (int i = 5; i < 7 && i < table.size(); i++) {
-			conference.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"Conference League",
-			conference.toString(),
-			false
-		));
-
-		// 중위권 (8~17위)
-		StringBuilder mid = new StringBuilder();
-		for (int i = 7; i < 17 && i < table.size(); i++) {
-			mid.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"Mid Zone",
-			mid.toString(),
-			false
-		));
-
-		// 강등권 (18~20위)
-		StringBuilder relegation = new StringBuilder();
-		for (int i = 17; i < table.size(); i++) {
-			relegation.append(formatStanding(table.get(i)));
-		}
-		fields.add(new DiscordSender.EmbedField(
-			"Relegation Zone",
-			relegation.toString(),
-			false
-		));
-
-		// 단일 Embed로 전송
-		discordSender.sendEmbedWithFields(EPL_STANDING_TITLE.getValue(),
-										  STANDING_COLOR,
-										  null,
-										  fields);
+		this.discordSender.sendEmbed(league.getMatchTitle(), MATCH_COLOR, league.getThumbnailUrl(), fields);
 	}
 
-	private String formatStanding(StandingResponseDto.StandingGroup.Table team) {
-		return
-			String.format(
-				" **%d위. %s** - %d승 %d무 %d패 (%d 경기)\n",
-				team.position(),
-				team.team().shortName(),
-				team.won(),
-				team.draw(),
-				team.lost(),
-				team.playedGames()
-			);
+	private void sendStandings(League league) {
+		findTotalTable(this.footballService.getStandings(league)).ifPresentOrElse(
+			table -> this.discordSender.sendEmbed(
+				league.getStandingTitle(),
+				STANDING_COLOR,
+				league.getThumbnailUrl(),
+				toZoneFields(league.getZones(), table)
+			),
+			() -> log.warn("[{}] 전체 순위표(TOTAL)를 찾지 못해 순위 전송을 건너뜁니다.", league.getName())
+		);
 	}
 
+	private Optional<List<Table>> findTotalTable(StandingResponseDto standings) {
+		return standings.standings().stream()
+			.filter(group -> TOTAL_STANDING_TYPE.equals(group.type()))
+			.map(StandingGroup::table)
+			.filter(table -> !table.isEmpty())
+			.findFirst();
+	}
+
+	private List<EmbedField> toZoneFields(List<StandingZone> zones, List<Table> table) {
+		List<EmbedField> fields = new ArrayList<>(zones.size());
+		for (StandingZone zone : zones) {
+			int from = Math.min(zone.from(), table.size());
+			int to = Math.min(zone.to(), table.size());
+			if (from >= to) {
+				continue;
+			}
+
+			String body = table.subList(from, to).stream()
+				.map(this::formatStanding)
+				.collect(Collectors.joining());
+			fields.add(new EmbedField(zone.title(), body, false));
+		}
+		return fields;
+	}
+
+	private String formatMatch(Match match, Function<Team, String> teamLabel) {
+		return String.format(
+			"**%s** vs **%s**\n %s",
+			teamLabel.apply(match.homeTeam()),
+			teamLabel.apply(match.awayTeam()),
+			MATCH_TIME_FORMAT.format(match.utcDate().withZoneSameInstant(KST))
+		);
+	}
+
+	private String formatStanding(Table team) {
+		return String.format(
+			" **%d위. %s** - %d승 %d무 %d패 (%d 경기)\n",
+			team.position(),
+			team.team().shortName(),
+			team.won(),
+			team.draw(),
+			team.lost(),
+			team.playedGames()
+		);
+	}
 }

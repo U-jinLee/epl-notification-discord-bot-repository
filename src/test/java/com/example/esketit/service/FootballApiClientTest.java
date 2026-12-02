@@ -1,31 +1,69 @@
 package com.example.esketit.service;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
-import com.example.esketit.common.constants.LeagueConstants;
+import com.example.esketit.common.constants.League;
+import com.example.esketit.common.exception.FootballApiException;
+import com.example.esketit.dto.MatchResponseDto;
 
-@SpringBootTest
 class FootballApiClientTest {
 
-	@Autowired
-	FootballApiClient footballApiClient;
+	private static final String BASE_URL = "https://api.football-data.org/v4";
+
+	private final RestClient.Builder builder = RestClient.builder();
+	private final MockRestServiceServer server = MockRestServiceServer.bindTo(this.builder).build();
+	private final FootballApiClient client = new FootballApiClient(this.builder, "test-token");
 
 	@Test
-	@DisplayName("Get Matches from Football API Client")
+	@DisplayName("경기 조회 시 리그 코드와 날짜로 URI를 만들고 인증 헤더를 붙인다")
 	void getMatches() {
-		LocalDateTime londonDate = LocalDateTime.now();
+		this.server.expect(requestTo(BASE_URL + "/competitions/PL/matches?dateFrom=2026-12-03&dateTo=2026-12-03"))
+			.andExpect(header("X-Auth-Token", "test-token"))
+			.andRespond(withSuccess("""
+				{"matches": [{"id": 1, "utcDate": "2026-12-03T20:00:00Z", "status": "TIMED"}]}
+				""", MediaType.APPLICATION_JSON));
 
-		String today = londonDate.format(DateTimeFormatter.ISO_LOCAL_DATE);
+		MatchResponseDto response = this.client.getMatches(League.EPL, LocalDate.of(2026, 12, 3));
 
-		assertNotNull(this.footballApiClient.getMatches(LeagueConstants.CHAMPIONS_LEAGUE, today));
+		assertThat(response.matches()).hasSize(1);
+		assertThat(response.matches().getFirst().id()).isEqualTo(1L);
+		this.server.verify();
 	}
-	
+
+	@Test
+	@DisplayName("HTTP 오류는 리그와 상태 코드를 담은 FootballApiException으로 번역한다")
+	void httpErrorIsTranslated() {
+		this.server.expect(requestTo(BASE_URL + "/competitions/CL/standings"))
+			.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertThatThrownBy(() -> this.client.getStandings(League.CHAMPIONS_LEAGUE))
+			.isInstanceOf(FootballApiException.class)
+			.hasMessageContaining("league=CL")
+			.hasMessageContaining("HTTP 429")
+			.hasCauseInstanceOf(org.springframework.web.client.RestClientResponseException.class)
+			.extracting(e -> ((FootballApiException) e).getLeague())
+			.isEqualTo(League.CHAMPIONS_LEAGUE);
+	}
+
+	@Test
+	@DisplayName("응답 본문이 비어 있으면 null 대신 FootballApiException을 던진다")
+	void emptyBodyThrows() {
+		this.server.expect(requestTo(BASE_URL + "/competitions/PL/standings"))
+			.andRespond(withSuccess());
+
+		assertThatThrownBy(() -> this.client.getStandings(League.EPL))
+			.isInstanceOf(FootballApiException.class)
+			.hasMessageContaining("응답 본문이 비어 있음");
+	}
 }
