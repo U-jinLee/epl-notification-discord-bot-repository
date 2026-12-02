@@ -5,20 +5,19 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.utils.FileUpload;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * DiscordSender는 Discord 채널에 임베드 메시지를 전송하는 서비스입니다.
+ * DiscordSender는 설정된 Discord 채널에 임베드 메시지를 전송하는 서비스입니다.
  */
 @Slf4j
 @Component
 public class DiscordSender {
-
-	private static final String FOOTER = "Made by JINJIN";
 
 	private final JDA jda;
 	private final String channelId;
@@ -29,34 +28,22 @@ public class DiscordSender {
 	}
 
 	/**
-	 * 필드로 구성된 임베드 메시지를 설정된 채널로 전송한다.
+	 * 임베드를 첨부 파일과 함께 설정된 채널로 전송한다.
 	 * 전송은 비동기로 이루어지며 성공/실패는 로그로 남긴다.
 	 *
-	 * @param thumbnailUrl 썸네일 이미지 URL, 없으면 {@code null}
-	 * @throws IllegalArgumentException 임베드가 디스코드 제한(필드 25개, 필드 값 1024자 등)을 넘을 때
+	 * @param files 임베드가 {@code attachment://파일명}으로 가리키는 첨부 파일, 없으면 빈 리스트
+	 * @throws IllegalStateException 설정된 채널 ID로 봇이 접근할 수 있는 텍스트 채널을 찾지 못했을 때
 	 */
-	public void sendEmbed(String title, int color, String thumbnailUrl, List<EmbedField> fields) {
+	public void send(MessageEmbed embed, List<FileUpload> files) {
 		TextChannel channel = this.jda.getTextChannelById(this.channelId);
 		if (channel == null) {
-			log.error("TextChannel not found for channelId={}", this.channelId);
-			return;
+			throw new IllegalStateException(
+				"봇이 접근할 수 있는 텍스트 채널이 아닙니다: channelId=" + this.channelId);
 		}
 
-		EmbedBuilder embed = new EmbedBuilder()
-			.setTitle(title)
-			.setColor(color)
-			.setThumbnail(thumbnailUrl)
-			.setFooter(FOOTER);
-		for (EmbedField field : fields) {
-			embed.addField(field.name(), field.value(), field.inline());
-		}
-
-		channel.sendMessageEmbeds(embed.build()).queue(
-			success -> log.info("Embed sent: {}", title),
-			error -> log.error("Failed to send embed: {}", title, error)
+		channel.sendMessageEmbeds(embed).addFiles(files).queue(
+			success -> log.info("Embed sent: {}", embed.getTitle()),
+			error -> log.error("Failed to send embed: {}", embed.getTitle(), error)
 		);
-	}
-
-	public record EmbedField(String name, String value, boolean inline) {
 	}
 }

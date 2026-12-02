@@ -16,7 +16,8 @@ public record MatchResponseDto(List<Match> matches) {
         String status,
         Team homeTeam,
         Team awayTeam,
-        Score score
+        Score score,
+        Integer matchday
     ) {
     }
 

@@ -25,7 +25,8 @@ public record StandingResponseDto(List<StandingGroup> standings) {
 							Integer playedGames,
 							Integer won,
 							Integer draw,
-							Integer lost) {
+							Integer lost,
+							Integer points) {
 		}
 	}
 }
