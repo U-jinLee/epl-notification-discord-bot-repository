@@ -2,7 +2,7 @@ server:
   port: 8081
 spring:
   config:
-    import: optional:file:.env
+    import: optional:file:.env[.properties]
     activate:
       on-profile: prod
 discord:
