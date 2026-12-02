@@ -34,5 +34,19 @@ dependencies {
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		excludeTags 'integration'
+	}
+}
+
+// 실제 football-data API와 Discord 채널에 연결하는 테스트. .env 필요, 실행 시 채널에 메시지가 전송된다.
+tasks.register('integrationTest', Test) {
+	description = 'Runs integration tests against the real football-data API and Discord channel.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'integration'
+	}
+	outputs.upToDateWhen { false }
 }
