@@ -22,9 +22,22 @@ public enum League {
 		new StandingZone("16강 직행 경계", 6, 10),
 		new StandingZone("플레이오프 경계", 22, 26)
 	)),
-	LA_LIGA("PD", "La Liga"),
-	BUNDESLIGA("BL1", "Bundesliga"),
-	SERIE_A("SA", "Serie A"),
+	LA_LIGA("PD", "La Liga", "라리가", 0xEE8707, "https://www.laliga.com/en-GB/laliga-easports/standing", List.of(
+		new StandingZone("선두권", 0, 4),
+		new StandingZone("유럽 대항전권", 4, 7),
+		new StandingZone("강등권", 17, TO_END)
+	)),
+	/** 18팀 리그, 강등권에 16위(승강 플레이오프)를 포함한다. */
+	BUNDESLIGA("BL1", "Bundesliga", "분데스리가", 0xD20515, "https://www.bundesliga.com/en/bundesliga/table", List.of(
+		new StandingZone("선두권", 0, 4),
+		new StandingZone("유럽 대항전권", 4, 7),
+		new StandingZone("강등권", 15, TO_END)
+	)),
+	SERIE_A("SA", "Serie A", "세리에 A", 0x008FD7, "https://en.legaseriea.it/serie-a/standings", List.of(
+		new StandingZone("선두권", 0, 4),
+		new StandingZone("유럽 대항전권", 4, 7),
+		new StandingZone("강등권", 17, TO_END)
+	)),
 	LIGUE_1("FL1", "Ligue 1");
 
 	private static final int DEFAULT_COLOR = 0x1E90FF;

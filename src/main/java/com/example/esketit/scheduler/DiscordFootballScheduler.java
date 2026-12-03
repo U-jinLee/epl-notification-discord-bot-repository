@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 public class DiscordFootballScheduler {
 
 	/** 알림을 보낼 리그, 이 순서대로 전송한다. */
-	private static final List<League> NOTIFY_LEAGUES = List.of(CHAMPIONS_LEAGUE, EPL);
+	private static final List<League> NOTIFY_LEAGUES = List.of(CHAMPIONS_LEAGUE, EPL, LA_LIGA, BUNDESLIGA, SERIE_A);
 
 	private final DiscordFootballNotifier notifier;
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +24,7 @@ class FootballApiClientTest {
 
 	private final RestClient.Builder builder = RestClient.builder();
 	private final MockRestServiceServer server = MockRestServiceServer.bindTo(this.builder).build();
-	private final FootballApiClient client = new FootballApiClient(this.builder, "test-token");
+	private final FootballApiClient client = new FootballApiClient(this.builder, "test-token", Duration.ZERO);
 
 	@Test
 	@DisplayName("경기 조회 시 리그 코드와 날짜로 URI를 만들고 인증 헤더를 붙인다")
@@ -47,7 +48,7 @@ class FootballApiClientTest {
 		this.server.expect(requestTo(BASE_URL + "/competitions/PL/standings"))
 			.andRespond(withSuccess("""
 				{"standings": [{"stage": "REGULAR_SEASON", "type": "TOTAL", "table": [
-				  {"position": 1, "team": {"shortName": "Arsenal", "tla": "ARS"},
+				  {"position": 1, "team": {"id": 57, "shortName": "Arsenal", "tla": "ARS"},
 				   "playedGames": 14, "won": 10, "draw": 3, "lost": 1, "points": 33}
 				]}]}
 				""", MediaType.APPLICATION_JSON));
@@ -55,6 +56,7 @@ class FootballApiClientTest {
 		var table = this.client.getStandings(League.EPL).standings().getFirst().table();
 
 		assertThat(table).singleElement().satisfies(row -> {
+			assertThat(row.team().id()).isEqualTo(57L);
 			assertThat(row.team().shortName()).isEqualTo("Arsenal");
 			assertThat(row.points()).isEqualTo(33);
 			assertThat(row.won()).isEqualTo(10);
@@ -86,5 +88,27 @@ class FootballApiClientTest {
 		assertThatThrownBy(() -> this.client.getStandings(League.EPL))
 			.isInstanceOf(FootballApiException.class)
 			.hasMessageContaining("응답 본문이 비어 있음");
+	}
+
+	@Test
+	@DisplayName("연속 요청 사이에 최소 간격을 둔다")
+	void pacesConsecutiveRequests() {
+		RestClient.Builder pacedBuilder = RestClient.builder();
+		MockRestServiceServer pacedServer = MockRestServiceServer.bindTo(pacedBuilder).build();
+		FootballApiClient pacedClient = new FootballApiClient(pacedBuilder, "test-token", Duration.ofMillis(300));
+		String standings = """
+			{"standings": []}
+			""";
+		pacedServer.expect(requestTo(BASE_URL + "/competitions/PL/standings"))
+			.andRespond(withSuccess(standings, MediaType.APPLICATION_JSON));
+		pacedServer.expect(requestTo(BASE_URL + "/competitions/PD/standings"))
+			.andRespond(withSuccess(standings, MediaType.APPLICATION_JSON));
+
+		long start = System.nanoTime();
+		pacedClient.getStandings(League.EPL);
+		pacedClient.getStandings(League.LA_LIGA);
+
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
+		pacedServer.verify();
 	}
 }
