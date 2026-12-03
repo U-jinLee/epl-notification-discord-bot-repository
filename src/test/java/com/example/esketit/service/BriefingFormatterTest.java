@@ -21,12 +21,12 @@ import com.example.esketit.dto.Team;
 
 class BriefingFormatterTest {
 
-	private static final Team ARS = team("ARS", "Arsenal");
-	private static final Team MCI = team("MCI", "Man City");
-	private static final Team LIV = team("LIV", "Liverpool");
-	private static final Team BRE = team("BRE", "Brentford");
-	private static final Team LEE = team("LEE", "Leeds United");
-	private static final Team SUN = team("SUN", "Sunderland");
+	private static final Team ARS = team(57, "ARS", "Arsenal");
+	private static final Team MCI = team(65, "MCI", "Man City");
+	private static final Team LIV = team(64, "LIV", "Liverpool");
+	private static final Team BRE = team(402, "BRE", "Brentford");
+	private static final Team LEE = team(341, "LEE", "Leeds United");
+	private static final Team SUN = team(71, "SUN", "Sunderland");
 
 	/** 2026-12-02 19:30 UTC = 12월 3일(목) 새벽 4:30 KST */
 	private static final ZonedDateTime AT_0430_KST = ZonedDateTime.parse("2026-12-02T19:30:00Z");
@@ -42,7 +42,7 @@ class BriefingFormatterTest {
 			match(LIV, SUN, AT_0430_KST),
 			match(MCI, LEE, AT_0430_KST));
 
-		MessageEmbed embed = this.formatter.format(League.EPL, matches, standings(), Map.of("ARS", "<:crest_ars:1>"), true);
+		MessageEmbed embed = this.formatter.format(League.EPL, matches, standings(), Map.of(57L, "<:crest_57:1>"), true);
 
 		assertThat(embed.getTitle()).isEqualTo("12월 3일(목) 새벽 EPL 브리핑");
 		assertThat(embed.getAuthor().getName()).isEqualTo("Premier League · 13라운드");
@@ -57,7 +57,7 @@ class BriefingFormatterTest {
 				+ "**Man City** (2위) vs **Leeds United** (7위) `빅매치`");
 		assertThat(fields.get(1).getName()).isEqualTo("새벽 5:15");
 		assertThat(fields.get(1).getValue())
-			.isEqualTo("**Brentford** (6위) vs <:crest_ars:1> **Arsenal** (1위) `빅매치`");
+			.isEqualTo("**Brentford** (6위) vs <:crest_57:1> **Arsenal** (1위) `빅매치`");
 	}
 
 	@Test
@@ -91,10 +91,10 @@ class BriefingFormatterTest {
 	void splitsLongField() {
 		List<Match> matches = new ArrayList<>();
 		for (int i = 0; i < 30; i++) {
-			matches.add(match(team("H" + i, "Home Team Number " + i), team("A" + i, "Away Team Number " + i), AT_0430_KST));
+			matches.add(match(team(2000 + i, "H" + i, "Home Team Number " + i), team(3000 + i, "A" + i, "Away Team Number " + i), AT_0430_KST));
 		}
 
-		MessageEmbed embed = this.formatter.format(League.LA_LIGA, matches, List.of(), Map.of(), false);
+		MessageEmbed embed = this.formatter.format(League.LIGUE_1, matches, List.of(), Map.of(), false);
 
 		List<Field> matchFields = embed.getFields().stream().filter(field -> !field.isInline()).toList();
 		assertThat(matchFields).hasSizeGreaterThan(1);
@@ -119,6 +119,41 @@ class BriefingFormatterTest {
 			.containsExactlyInAnyOrder("LIV", "SUN", "ARS", "MCI", "T3", "T5", "BRE", "LEE", "T19", "T20");
 	}
 
+	@Test
+	@DisplayName("약칭(TLA)이 같아도 팀 id가 다르면 각자의 엠블럼 이모지와 순위를 받는다")
+	void distinguishesTeamsBySameTla() {
+		Team barcelona = team(81, "FCB", "Barça");
+		Team bayern = team(5, "FCB", "Bayern");
+		List<Table> table = List.of(
+			new Table(1, bayern, 6, 6, 0, 0, 18),
+			new Table(2, barcelona, 6, 5, 0, 1, 15));
+
+		MessageEmbed embed = this.formatter.format(League.CHAMPIONS_LEAGUE, List.of(match(barcelona, bayern, AT_0430_KST)),
+			table, Map.of(81L, "<:crest_81:1>", 5L, "<:crest_5:2>"), false);
+
+		assertThat(embed.getFields().getFirst().getValue())
+			.isEqualTo("<:crest_81:1> **Barça** (2위) vs <:crest_5:2> **Bayern** (1위) `빅매치`");
+	}
+
+	@Test
+	@DisplayName("분데스리가(18팀)는 16위부터 강등권으로 요약한다")
+	void summarizesBundesligaRelegationZone() {
+		List<Table> table = new ArrayList<>();
+		for (int position = 1; position <= 18; position++) {
+			table.add(new Table(position, team(1000 + position, "T" + position, "Team " + position), 12, 0, 0, 0, 40 - position));
+		}
+
+		MessageEmbed embed = this.formatter.format(League.BUNDESLIGA, List.of(match(table.get(0).team(), table.get(1).team(), AT_0430_KST)),
+			table, Map.of(), false);
+
+		assertThat(embed.getTitle()).endsWith(" 분데스리가 브리핑");
+		assertThat(embed.getFields()).filteredOn(Field::isInline).last()
+			.satisfies(field -> {
+				assertThat(field.getName()).isEqualTo("강등권");
+				assertThat(field.getValue()).isEqualTo("16. T16 **24점**\n17. T17 **23점**\n18. T18 **22점**");
+			});
+	}
+
 	private static List<Table> standings() {
 		List<Table> table = new ArrayList<>();
 		for (int position = 1; position <= 20; position++) {
@@ -129,7 +164,7 @@ class BriefingFormatterTest {
 				case 6 -> BRE;
 				case 7 -> LEE;
 				case 18 -> SUN;
-				default -> team("T" + position, "Team " + position);
+				default -> team(1000 + position, "T" + position, "Team " + position);
 			};
 			int points = switch (position) {
 				case 1 -> 29;
@@ -146,7 +181,7 @@ class BriefingFormatterTest {
 		return new Match(1L, utcDate, "TIMED", home, away, null, 13);
 	}
 
-	private static Team team(String tla, String shortName) {
-		return new Team(shortName, shortName, tla, null);
+	private static Team team(long id, String tla, String shortName) {
+		return new Team(id, shortName, shortName, tla, null);
 	}
 }

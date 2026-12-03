@@ -50,19 +50,19 @@ public class BriefingFormatter {
 	 *
 	 * @param matches     오늘 경기 목록, 비어 있으면 안 된다
 	 * @param table       전체 순위표, 없으면 빈 리스트 (순위 표기와 순위 요약을 생략)
-	 * @param crestEmojis 팀 약칭(TLA) → 커스텀 이모지 멘션, 없는 팀은 이모지 없이 표시
+	 * @param crestEmojis 팀 id → 커스텀 이모지 멘션, 없는 팀은 이모지 없이 표시
 	 * @param withEmblem  {@code true}면 첨부 파일 {@value #EMBLEM_FILE_NAME}을 작성자 아이콘과 썸네일로 쓴다
 	 * @throws IllegalArgumentException matches가 비어 있을 때
 	 */
 	public MessageEmbed format(League league, List<Match> matches, List<Table> table,
-		Map<String, String> crestEmojis, boolean withEmblem) {
+		Map<Long, String> crestEmojis, boolean withEmblem) {
 		if (matches.isEmpty()) {
 			throw new IllegalArgumentException("경기가 없으면 브리핑을 만들 수 없습니다: league=" + league.getCode());
 		}
 
-		Map<String, Integer> ranks = table.stream()
-			.filter(row -> row.team() != null && row.team().tla() != null)
-			.collect(toMap(row -> row.team().tla(), Table::position, (first, second) -> first));
+		Map<Long, Integer> ranks = table.stream()
+			.filter(row -> row.team() != null && row.team().id() != null)
+			.collect(toMap(row -> row.team().id(), Table::position, (first, second) -> first));
 		Map<ZonedDateTime, List<Match>> slots = matches.stream()
 			.sorted(Comparator.comparing(Match::utcDate))
 			.collect(groupingBy(match -> match.utcDate().withZoneSameInstant(KST), LinkedHashMap::new, toList()));
@@ -112,7 +112,7 @@ public class BriefingFormatter {
 		return teams;
 	}
 
-	private static String matchLine(Match match, Map<String, Integer> ranks, Map<String, String> crestEmojis) {
+	private static String matchLine(Match match, Map<Long, Integer> ranks, Map<Long, String> crestEmojis) {
 		Integer homeRank = rankOf(match.homeTeam(), ranks);
 		Integer awayRank = rankOf(match.awayTeam(), ranks);
 		boolean bigMatch = homeRank != null && awayRank != null
@@ -124,7 +124,7 @@ public class BriefingFormatter {
 			+ (bigMatch ? " `빅매치`" : "");
 	}
 
-	private static String teamLabel(Team team, Integer rank, Map<String, String> crestEmojis) {
+	private static String teamLabel(Team team, Integer rank, Map<Long, String> crestEmojis) {
 		return emojiPrefix(team, crestEmojis) + "**" + teamName(team) + "**" + (rank == null ? "" : " (" + rank + "위)");
 	}
 
@@ -132,14 +132,14 @@ public class BriefingFormatter {
 	 * 순위 요약 한 줄. 인라인 필드는 칸이 좁아(약 150px) 팀 이름이 길면 승점이 다음 줄로 밀리므로,
 	 * 약칭(TLA)을 쓰고 약칭과 승점 사이는 줄바꿈되지 않는 공백으로 잇는다.
 	 */
-	private static String summaryLine(Table row, Map<String, String> crestEmojis) {
+	private static String summaryLine(Table row, Map<Long, String> crestEmojis) {
 		Team team = row.team();
 		String label = team != null && team.tla() != null ? team.tla() : teamName(team);
 		return row.position() + ". " + emojiPrefix(team, crestEmojis) + label + NO_BREAK_SPACE + "**" + row.points() + "점**";
 	}
 
-	private static String emojiPrefix(Team team, Map<String, String> crestEmojis) {
-		String emoji = team == null || team.tla() == null ? null : crestEmojis.get(team.tla());
+	private static String emojiPrefix(Team team, Map<Long, String> crestEmojis) {
+		String emoji = team == null || team.id() == null ? null : crestEmojis.get(team.id());
 		return emoji == null ? "" : emoji + " ";
 	}
 
@@ -150,8 +150,8 @@ public class BriefingFormatter {
 		return MarkdownSanitizer.escape(Objects.requireNonNullElse(team.shortName(), Objects.toString(team.name(), "미정")));
 	}
 
-	private static Integer rankOf(Team team, Map<String, Integer> ranks) {
-		return team == null || team.tla() == null ? null : ranks.get(team.tla());
+	private static Integer rankOf(Team team, Map<Long, Integer> ranks) {
+		return team == null || team.id() == null ? null : ranks.get(team.id());
 	}
 
 	private static List<Table> slice(List<Table> table, StandingZone zone) {

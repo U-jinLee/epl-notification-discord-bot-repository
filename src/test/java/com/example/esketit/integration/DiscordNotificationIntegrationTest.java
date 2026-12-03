@@ -33,7 +33,7 @@ class DiscordNotificationIntegrationTest {
 	JDA jda;
 
 	@ParameterizedTest(name = "{0}")
-	@EnumSource(value = League.class, names = {"CHAMPIONS_LEAGUE", "EPL"})
+	@EnumSource(value = League.class, names = {"CHAMPIONS_LEAGUE", "EPL", "LA_LIGA", "BUNDESLIGA", "SERIE_A"})
 	@DisplayName("오늘의 경기 일정과 순위를 실제 디스코드 채널로 전송한다")
 	void notifyToday(League league) {
 		this.notifier.notifyToday(league);

@@ -53,7 +53,7 @@ public class DiscordFootballNotifier {
 			log.warn("[{}] 전체 순위표(TOTAL)를 찾지 못해 순위 없이 보냅니다.", league.getName());
 			return List.of();
 		});
-		Map<String, String> crestEmojis = this.crestEmojiRegistry.mentionsFor(
+		Map<Long, String> crestEmojis = this.crestEmojiRegistry.mentionsFor(
 			this.briefingFormatter.teamsShown(league, matches, table));
 		Optional<byte[]> emblem = this.leagueEmblemProvider.emblemOnWhite(league);
 
