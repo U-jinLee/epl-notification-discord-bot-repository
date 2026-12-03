@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import com.example.esketit.common.constants.League;
+import com.example.esketit.common.http.HttpTimeouts;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,7 +34,7 @@ public class LeagueEmblemProvider {
 	private static final int PADDING = 28;
 	private static final int CORNER = 48;
 
-	private final RestClient restClient = RestClient.create();
+	private final RestClient restClient = RestClient.builder().requestFactory(HttpTimeouts.requestFactory()).build();
 	private final Map<League, byte[]> cache = new ConcurrentHashMap<>();
 
 	/**

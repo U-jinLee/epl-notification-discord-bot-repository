@@ -3,6 +3,7 @@ package com.example.esketit.service;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -29,6 +30,8 @@ import lombok.extern.slf4j.Slf4j;
 public class DiscordFootballNotifier {
 
 	private static final String TOTAL_STANDING_TYPE = "TOTAL";
+	/** 오늘 열리지 않는 경기 상태 (football-data.org 기준) */
+	private static final Set<String> NOT_PLAYED_STATUSES = Set.of("POSTPONED", "CANCELLED", "SUSPENDED");
 
 	private final FootballService footballService;
 	private final BriefingFormatter briefingFormatter;
@@ -40,10 +43,16 @@ public class DiscordFootballNotifier {
 	 * 오늘 리그 경기가 있으면 경기 일정과 순위 요약을 담은 브리핑을 디스코드로 전송한다.
 	 * 경기가 없으면 아무것도 보내지 않는다. 엠블럼 이모지나 리그 엠블럼을 준비하지 못해도 브리핑은 보낸다.
 	 *
+	 * 연기·취소·중단된 경기는 빼고 보여준다.
+	 *
 	 * @throws com.example.esketit.common.exception.FootballApiException 경기/순위 조회에 실패했을 때
+	 * @throws IllegalStateException 설정된 디스코드 채널을 찾지 못했을 때 (조회 전에 확인한다)
 	 */
 	public void notifyToday(League league) {
-		List<Match> matches = this.footballService.getMatches(league).matches();
+		this.discordSender.checkChannel();
+		List<Match> matches = this.footballService.getMatches(league).matches().stream()
+			.filter(match -> !NOT_PLAYED_STATUSES.contains(match.status()))
+			.toList();
 		if (matches.isEmpty()) {
 			log.info("[{}] 오늘 예정된 경기가 없어 알림을 보내지 않습니다.", league.getName());
 			return;

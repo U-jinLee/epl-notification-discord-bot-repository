@@ -2,6 +2,7 @@ package com.example.esketit.service;
 
 import static java.util.stream.Collectors.*;
 
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -63,15 +64,17 @@ public class BriefingFormatter {
 		Map<Long, Integer> ranks = table.stream()
 			.filter(row -> row.team() != null && row.team().id() != null)
 			.collect(toMap(row -> row.team().id(), Table::position, (first, second) -> first));
-		Map<ZonedDateTime, List<Match>> slots = matches.stream()
-			.sorted(Comparator.comparing(Match::utcDate))
+		List<Match> byKickoff = matches.stream().sorted(Comparator.comparing(Match::utcDate)).toList();
+		Map<ZonedDateTime, List<Match>> slots = byKickoff.stream()
 			.collect(groupingBy(match -> match.utcDate().withZoneSameInstant(KST), LinkedHashMap::new, toList()));
 		ZonedDateTime firstKickoff = slots.keySet().iterator().next();
-		boolean onePeriod = slots.keySet().stream().map(BriefingFormatter::dayPeriod).distinct().count() == 1;
+		LocalDate titleDate = firstKickoff.toLocalDate();
+		boolean onePeriod = slots.keySet().stream()
+			.allMatch(kickoff -> kickoff.toLocalDate().equals(titleDate) && dayPeriod(kickoff).equals(dayPeriod(firstKickoff)));
 
 		EmbedBuilder embed = new EmbedBuilder()
 			.setColor(league.getColor())
-			.setAuthor(league.getName() + matchdayLabel(matches), null, withEmblem ? EMBLEM_ATTACHMENT : null)
+			.setAuthor(league.getName() + matchdayLabel(byKickoff), null, withEmblem ? EMBLEM_ATTACHMENT : null)
 			.setTitle(DATE_FORMAT.format(firstKickoff) + (onePeriod ? " " + dayPeriod(firstKickoff) : "")
 				+ " " + league.getDisplayName() + " 브리핑")
 			.setDescription("**%d경기**가 열립니다. 첫 킥오프는 **%s** (한국 시간)"
@@ -81,7 +84,7 @@ public class BriefingFormatter {
 			embed.setThumbnail(EMBLEM_ATTACHMENT);
 		}
 
-		slots.forEach((kickoff, games) -> addLinesAsFields(embed, kickoffLabel(kickoff),
+		slots.forEach((kickoff, games) -> addLinesAsFields(embed, slotLabel(kickoff, titleDate),
 			games.stream().map(match -> matchLine(match, ranks, crestEmojis)).toList()));
 
 		for (StandingZone zone : league.getSummaryZones()) {
@@ -188,6 +191,14 @@ public class BriefingFormatter {
 			.findFirst()
 			.map(matchday -> " · " + matchday + "라운드")
 			.orElse("");
+	}
+
+	/**
+	 * 시간대 필드 이름. 경기 조회는 UTC 날짜 기준이라 자정을 넘긴 킥오프가 섞이므로,
+	 * 제목 날짜와 다른 날의 킥오프에는 날짜를 붙인다.
+	 */
+	private static String slotLabel(ZonedDateTime kickoff, LocalDate titleDate) {
+		return (kickoff.toLocalDate().equals(titleDate) ? "" : DATE_FORMAT.format(kickoff) + " ") + kickoffLabel(kickoff);
 	}
 
 	private static String kickoffLabel(ZonedDateTime kickoff) {

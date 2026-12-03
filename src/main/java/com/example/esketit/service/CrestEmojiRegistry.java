@@ -1,11 +1,16 @@
 package com.example.esketit.service;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -13,7 +18,9 @@ import org.springframework.web.client.RestClient;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Icon;
 import net.dv8tion.jda.api.entities.emoji.ApplicationEmoji;
+import net.dv8tion.jda.api.requests.RestAction;
 
+import com.example.esketit.common.http.HttpTimeouts;
 import com.example.esketit.dto.Team;
 
 import lombok.extern.slf4j.Slf4j;
@@ -33,12 +40,17 @@ public class CrestEmojiRegistry {
 	private static final int MAX_ICON_BYTES = 256 * 1024;
 	private static final List<String> SUPPORTED_EXTENSIONS = List.of("png", "jpg", "jpeg", "gif", "webp");
 
+	/** 디스코드 요청 하나를 기다리는 최대 시간. 레이트 리밋에 걸리면 JDA는 제한이 풀릴 때까지 기다리므로 상한을 둔다. */
+	private static final Duration DISCORD_TIMEOUT = Duration.ofSeconds(10);
+	/** 한 번의 브리핑에서 새 이모지 등록에 쓸 수 있는 시간. 남은 팀은 다음 브리핑 때 등록한다. */
+	private static final Duration REGISTER_BUDGET = Duration.ofSeconds(30);
+
 	private final JDA jda;
 	private final RestClient restClient;
 
 	public CrestEmojiRegistry(JDA jda) {
 		this.jda = jda;
-		this.restClient = RestClient.create();
+		this.restClient = RestClient.builder().requestFactory(HttpTimeouts.requestFactory()).build();
 	}
 
 	/**
@@ -50,15 +62,20 @@ public class CrestEmojiRegistry {
 	public Map<Long, String> mentionsFor(Collection<Team> teams) {
 		Map<Long, String> mentions = new HashMap<>();
 		try {
-			List<ApplicationEmoji> existing = this.jda.retrieveApplicationEmojis().complete();
+			List<ApplicationEmoji> existing = await(this.jda.retrieveApplicationEmojis());
 			for (ApplicationEmoji emoji : existing) {
 				teamIdOf(emoji.getName()).ifPresent(id -> mentions.put(id, emoji.getAsMention()));
 			}
 
 			long freeSlots = ApplicationEmoji.MAX_APPLICATION_EMOJIS - existing.size();
+			long deadline = System.nanoTime() + REGISTER_BUDGET.toNanos();
 			for (Team team : teams) {
 				if (team.id() == null || mentions.containsKey(team.id())) {
 					continue;
+				}
+				if (System.nanoTime() > deadline) {
+					log.info("이모지 등록 시간({}초)을 다 써서 남은 팀은 다음 브리핑 때 등록합니다.", REGISTER_BUDGET.toSeconds());
+					break;
 				}
 				if (freeSlots <= 0) {
 					log.warn("애플리케이션 이모지 한도({}개)에 도달해 엠블럼 이모지를 새로 등록할 수 없습니다.",
@@ -111,13 +128,33 @@ public class CrestEmojiRegistry {
 				return Optional.empty();
 			}
 			String name = NAME_PREFIX + team.id();
-			ApplicationEmoji emoji = this.jda.createApplicationEmoji(name,
-				Icon.from(image, Icon.IconType.fromExtension(extension))).complete();
+			ApplicationEmoji emoji = await(this.jda.createApplicationEmoji(name,
+				Icon.from(image, Icon.IconType.fromExtension(extension))));
 			log.info("엠블럼 이모지 등록: {} ({})", emoji.getName(), team.tla());
 			return Optional.of(emoji.getAsMention());
 		} catch (RuntimeException e) {
 			log.warn("[{}] 엠블럼 이모지 등록 실패: {}", team.tla(), url, e);
 			return Optional.empty();
+		}
+	}
+
+	/**
+	 * 디스코드 요청 결과를 {@link #DISCORD_TIMEOUT}까지만 기다린다. {@code complete()}와 달리 레이트 리밋으로 무한정 기다리지 않는다.
+	 *
+	 * @throws IllegalStateException 시간 안에 끝나지 않았거나 요청이 실패했을 때
+	 */
+	private static <T> T await(RestAction<T> action) {
+		CompletableFuture<T> future = action.submit();
+		try {
+			return future.get(DISCORD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (TimeoutException e) {
+			future.cancel(true);
+			throw new IllegalStateException("디스코드 응답이 " + DISCORD_TIMEOUT.toSeconds() + "초 안에 오지 않았습니다.", e);
+		} catch (ExecutionException e) {
+			throw new IllegalStateException("디스코드 요청 실패", e.getCause());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("디스코드 응답을 기다리던 중 인터럽트", e);
 		}
 	}
 }

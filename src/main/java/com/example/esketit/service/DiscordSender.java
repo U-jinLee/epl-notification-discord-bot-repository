@@ -35,15 +35,27 @@ public class DiscordSender {
 	 * @throws IllegalStateException 설정된 채널 ID로 봇이 접근할 수 있는 텍스트 채널을 찾지 못했을 때
 	 */
 	public void send(MessageEmbed embed, List<FileUpload> files) {
+		channel().sendMessageEmbeds(embed).addFiles(files).queue(
+			success -> log.info("Embed sent: {}", embed.getTitle()),
+			error -> log.error("Failed to send embed: {}", embed.getTitle(), error)
+		);
+	}
+
+	/**
+	 * 보낼 채널이 있는지 미리 확인한다. API 호출이나 이모지 등록처럼 비용이 드는 작업 전에 부른다.
+	 *
+	 * @throws IllegalStateException 설정된 채널 ID로 봇이 접근할 수 있는 텍스트 채널을 찾지 못했을 때
+	 */
+	public void checkChannel() {
+		channel();
+	}
+
+	private TextChannel channel() {
 		TextChannel channel = this.jda.getTextChannelById(this.channelId);
 		if (channel == null) {
 			throw new IllegalStateException(
 				"봇이 접근할 수 있는 텍스트 채널이 아닙니다: channelId=" + this.channelId);
 		}
-
-		channel.sendMessageEmbeds(embed).addFiles(files).queue(
-			success -> log.info("Embed sent: {}", embed.getTitle()),
-			error -> log.error("Failed to send embed: {}", embed.getTitle(), error)
-		);
+		return channel;
 	}
 }
