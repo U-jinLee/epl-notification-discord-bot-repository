@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 
 import net.dv8tion.jda.api.JDA;
 
@@ -23,6 +24,7 @@ import com.example.esketit.service.DiscordFootballNotifier;
  */
 @Tag("integration")
 @SpringBootTest
+@DirtiesContext
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DiscordNotificationIntegrationTest {
 

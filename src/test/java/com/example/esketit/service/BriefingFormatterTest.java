@@ -177,6 +177,21 @@ class BriefingFormatterTest {
 		return table;
 	}
 
+	@Test
+	@DisplayName("자정을 넘긴 킥오프에는 날짜를 붙이고, 라운드는 첫 킥오프 경기 기준으로 표시한다")
+	void labelsNextDayKickoffs() {
+		// 12월 6일(일) 밤 21:30 KST, 12월 7일(월) 새벽 2:30 KST. API는 늦은 경기(밀린 9라운드)를 먼저 준다.
+		Match late = new Match(2L, ZonedDateTime.parse("2026-12-06T17:30:00Z"), "TIMED", BRE, LEE, null, 9);
+		Match early = new Match(1L, ZonedDateTime.parse("2026-12-06T12:30:00Z"), "TIMED", LIV, SUN, null, 15);
+
+		MessageEmbed embed = this.formatter.format(League.EPL, List.of(late, early), List.of(), Map.of(), false);
+
+		assertThat(embed.getTitle()).isEqualTo("12월 6일(일) EPL 브리핑");
+		assertThat(embed.getAuthor().getName()).isEqualTo("Premier League · 15라운드");
+		assertThat(embed.getFields()).extracting(Field::getName)
+			.startsWith("밤 21:30", "12월 7일(월) 새벽 2:30");
+	}
+
 	private static Match match(Team home, Team away, ZonedDateTime utcDate) {
 		return new Match(1L, utcDate, "TIMED", home, away, null, 13);
 	}

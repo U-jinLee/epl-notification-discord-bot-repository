@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 import com.example.esketit.common.constants.League;
 import com.example.esketit.common.exception.FootballApiException;
+import com.example.esketit.common.http.HttpTimeouts;
 import com.example.esketit.dto.MatchResponseDto;
 import com.example.esketit.dto.StandingResponseDto;
 
@@ -38,7 +39,7 @@ public class FootballApiClient {
 
 	@Autowired
 	public FootballApiClient(@Value("${football.api.token}") String token) {
-		this(RestClient.builder(), token, DEFAULT_MIN_INTERVAL);
+		this(RestClient.builder().requestFactory(HttpTimeouts.requestFactory()), token, DEFAULT_MIN_INTERVAL);
 	}
 
 	/** 테스트에서 MockRestServiceServer에 묶인 빌더와 짧은 간격을 넘기기 위한 생성자. */
